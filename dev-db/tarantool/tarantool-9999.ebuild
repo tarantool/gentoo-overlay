@@ -4,7 +4,7 @@
 
 EAPI=8
 
-inherit cmake tmpfiles
+inherit cmake tmpfiles toolchain-funcs
 
 MAJORV=$(ver_cut 1)
 MINORV=$(ver_cut 2)
@@ -233,6 +233,23 @@ src_install() {
 	# Log directory
 	keepdir /var/log/tarantool
 	fowners "${TARANTOOL_USER}:${TARANTOOL_GROUP}" /var/log/tarantool
+
+	# Keep the symbol table of the server binary.
+	#
+	# Lua and C modules that use the internal C API of Tarantool, beyond
+	# its export list, find the symbols in the full symbol table .symtab.
+	# Portage strips executables with --strip-unneeded, which removes the
+	# table, so take the binary off its list and drop only the debug info.
+	#
+	# With FEATURES=splitdebug Portage is left to do its job: the split
+	# debug file keeps .symtab and is found by the build ID of the binary.
+	# With FEATURES=nostrip nothing is stripped anyway.
+	if ver_test ${PV} -ge 3.0 && ! has splitdebug ${FEATURES} \
+			&& ! has nostrip ${FEATURES}; then
+		dostrip -x /usr/bin/tarantool
+		"$(tc-getSTRIP)" --strip-debug "${ED}"/usr/bin/tarantool || \
+			die "strip debug info from tarantool"
+	fi
 }
 
 pkg_postinst() {
